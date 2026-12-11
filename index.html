@@ -18400,6 +18400,21 @@ function scrollToSection(id) {
   setTimeout(() => { el.style.outline = ''; el.style.outlineOffset = ''; }, 2000);
 }
 
+// Deep-link landing: content-visibility estimates off-screen section heights,
+// so the browser's own jump to #id lands short once real heights resolve.
+// On load, re-aim with scrollToSection (which settles), unless the reader moves first.
+(function () {
+  const id = decodeURIComponent((location.hash || '').slice(1));
+  if (!id || !document.getElementById(id)) return;
+  let moved = false;
+  ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach(ev =>
+    window.addEventListener(ev, () => { moved = true; }, { once: true, passive: true }));
+  const land = () => { if (!moved) scrollToSection(id); };
+  if (document.readyState === 'complete') setTimeout(land, 60);
+  else window.addEventListener('load', () => setTimeout(land, 60), { once: true });
+  setTimeout(land, 1500);
+})();
+
 function sendMsg() {
   const inp = document.getElementById('llmin');
   const msgs = document.getElementById('llmmsgs');
