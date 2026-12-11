@@ -411,6 +411,7 @@
     "https://web-scraping-guide.com/#innovation",
     "https://web-scraping-guide.com/#tools",
     "https://web-scraping-guide.com/#arch",
+    "https://web-scraping-guide.com/#netsci",
     "https://web-scraping-guide.com/#cost",
     "https://web-scraping-guide.com/#post-extract",
     "https://web-scraping-guide.com/#mobile",
@@ -557,6 +558,16 @@
       "url": "https://web-scraping-guide.com/#arch",
       "name": "Production Scraping Architecture",
       "description": "Nine architectures for running scrapers at scale, including self-healing fleets, browser sidecars, queueing, drift detection and data quality gates.",
+      "isPartOf": {
+        "@id": "https://web-scraping-guide.com/#webpage"
+      }
+    },
+    {
+      "@type": "WebPageElement",
+      "@id": "https://web-scraping-guide.com/#netsci",
+      "url": "https://web-scraping-guide.com/#netsci",
+      "name": "Network Science for Scrapers",
+      "description": "Nine graph ideas for crawling, each with an evidence label: seeds and the bow-tie web, probe-then-deepen ordering, loop-safe agent navigation, bursty revisit timing, coverage estimation, deduplication as clustering, fleet resilience, graph-based detection and the economics of identified crawlers.",
       "isPartOf": {
         "@id": "https://web-scraping-guide.com/#webpage"
       }
@@ -3543,6 +3554,7 @@ function dismissLegalBanner(){
       <a aria-label="Fingerprint testing and debugging tools" title="Fingerprint testing and debugging tools" class="nl" href="#tools">Test</a>
       <a aria-label="Production web scraping architecture" title="Production web scraping architecture" class="nl" href="#arch">Arch</a>
   <a aria-label="AI-assisted scraping workflow" title="AI-assisted scraping workflow" class="nl" href="#ai-workflow">AI Flow</a>
+  <a aria-label="Network science for scrapers: graph methods for crawling" title="Network science for scrapers: graph methods for crawling" class="nl" href="#netsci">NetSci</a>
   <a aria-label="Web scraping cost and economics" title="Web scraping cost and economics" class="nl" href="#cost">Cost</a>
   <a aria-label="Post-extraction: storage, data quality and pipelines" title="Post-extraction: storage, data quality and pipelines" class="nl" href="#post-extract">Post-Ext</a>
       <a aria-label="Mobile app API reverse engineering" title="Mobile app API reverse engineering" class="nl" href="#mobile">Mobile</a>
@@ -15208,6 +15220,325 @@ A few years ago, simple HTTP requests were enough. Today Cloudflare, DataDome, A
 
 </section>
 
+<!-- ═══ NETWORK SCIENCE ═══ -->
+<section class="sec" id="netsci">
+<style>
+#netsci .ib a,#netsci .ct a,#netsci .cbody a{color:var(--y)}
+#netsci .ns-ev{font-family:var(--mono);font-size:12px;line-height:1.75;color:var(--t3);margin:12px 0 0;max-width:var(--measure-lg)}
+#netsci .ns-ev .bdg{margin:0 6px 0 0}
+#netsci .ns-list{margin:12px 0 0;padding-left:20px;list-style:disc}
+#netsci .ns-list li{margin-bottom:9px}
+#netsci .ns-list li:last-child{margin-bottom:0}
+#netsci .ct td code{white-space:nowrap}
+</style>
+<div class="sk rv rv-l"><span class="sn">12b</span> Network science for scrapers</div>
+<h2 class="sh">Your crawl is a graph.<br><em>Measure it like one</em></h2>
+<img src="/netsci-graph.png" alt="A web graph of clustered nodes with glowing hub pages and a highlighted crawl path running from seed to frontier" width="1200" height="627" loading="lazy" decoding="async" style="width:100%;height:auto;border-radius:12px;margin:18px 0 8px;display:block">
+
+<p class="ss">Every crawl walks a graph. Pages link to pages, workers share queues and exit addresses, and scraped records point at the same real-world thing under different names. Network science measures graphs like these, and it has answers to questions scraping teams usually settle by guesswork: where to start, what to fetch next, when to come back, when to stop, and how complete the result is. The honest framing is that this is useful but only partly new. Some of it is decades-old statistics that crawlers rarely use. Some of it is 2026 preprints nobody has replicated on a live, polite crawl. Each idea below gets a plain explanation, the number that matters, something to do on Monday and a label for how far to trust it.</p>
+
+<div class="ib rv">
+<strong>How to read the labels.</strong> <span class="bdg bg">Classic</span> is a textbook result or long-standing measurement. <span class="bdg bg">Peer-reviewed</span> is a published study, usually on something other than scraping. <span class="bdg by">Preprint</span> has had no peer review. <span class="bdg by">Simulation</span> was replayed over stored pages or a model, with no live traffic. <span class="bdg by">Vendor</span> comes from a company that sells the thing described. <span class="bdg br">Inference</span> follows from sourced methods but has no published scraping case. Most scraping uses here are inferences from another field, so test each on your own logs first.
+</div>
+
+<div class="ib tip rv" style="margin-top:14px">
+<strong>Two findings to carry out of this section.</strong> First, link centrality is a weak guide to <em>what is worth fetching</em>. Sampling a few pages per host does that job better. Second, the ideas with real leverage concern the <em>process</em> of crawling, not the shape of the graph: remember where you have been, stop when novelty drops, revisit by bursts, and expect fleets to fail through feedback loops. Each is a small change measured in counters your crawler already has.
+</div>
+
+<h3 class="rh rv" style="margin-top:48px">1. The shape of the web decides what your seeds can reach</h3>
+<div class="ib rv">
+A crawler can only find pages downstream of its seeds. The classic map of that limit is the <strong>bow-tie</strong>. Broder and colleagues crawled about 203 million pages in 1999 and found a strongly connected core holding only 27.7% of them, with the regions that link into it, out of it and around it each holding about a fifth. <strong>Only 24% of random page pairs had any directed path between them.</strong> A 2012 re-measurement over 3.56 billion pages found a core of 51.3% and concluded that the proportions are not a property of the web at all. They depend on the crawl&rsquo;s seeds and visit policy.
+</div>
+<div class="ib rv" style="margin-top:14px">
+<strong>Percolation</strong> is the same theory applied to missing pieces. When a hub page drops out of your view, through a robots disallow, a login wall or JavaScript-only navigation, the pages behind it get further away or fall out of reach. In simulations of scale-free networks, removing about 5% of the most-connected nodes doubled the diameter. The real web is sturdier: with every page of five or more in-links deleted, Broder still found about 59 million pages connected. A missing hub costs path length, not everything, and the legitimate remedy is <strong>redundant discovery channels</strong>, not a way around the access rule.
+</div>
+<div class="ib tip rv" style="margin-top:14px">
+<strong>On Monday:</strong> for each target, list every route you have to its URLs: sitemap, feeds, category tree, site search. Compute the share of known URLs reachable through only one of them. That share is your fragile coverage. Keep one route that needs no rendering, so a broken browser cannot become a broken discovery layer. Cap depth at roughly 15 to 20 clicks; anything far deeper is almost certainly calendars and traps. When choosing seeds, greedy selection for coverage is guaranteed at least 1 &minus; 1/e, about 63%, of the best possible set.
+</div>
+<p class="ns-ev rv"><span class="bdg bg">Classic</span><span class="bdg br">Inference</span>The measurements and the seed guarantee are peer-reviewed. The single-route audit is an inference: nobody has published how much coverage a crawl loses when a sitemap disappears.</p>
+
+<h3 class="rh rv" style="margin-top:48px">2. Crawl ordering: probe the host before you trust the link graph</h3>
+<div class="cards c2 rv">
+  <div class="card rv rv-scale">
+    <div class="cbar" style="background:#22d3ee"></div>
+    <div class="ctag">The inherited answer</div>
+    <div class="cname">Order the frontier by links</div>
+    <div class="cbody">A real breadth-first crawl of 328 million pages (Najork and Wiener, 2001) reached high-PageRank pages early without trying. Simulated national crawls of Chile and Greece then showed that PageRank carried over from a previous crawl did best, and that with no history, OPIC and &ldquo;larger sites first&rdquo; matched each other and beat breadth-first. These results still hold for <em>discovery</em>, seed priority and spam resistance.</div>
+  </div>
+  <div class="card rv rv-scale">
+    <div class="cbar" style="background:#f5c518"></div>
+    <div class="ctag">The 2025&ndash;2026 answer</div>
+    <div class="cname">Probe a few pages, then deepen</div>
+    <div class="cbody">For useful pages per fetch, content beats centrality. Craw4LLM ordered a simulated 20-million-page crawl by a cheap quality classifier and reached 95.3% of the oracle, against 69.5% for in-degree and 78.1% for random. A Common Crawl preprint (October 2026) found that about half the variance in page quality lies <em>between hosts</em>, and that a three-page sample already correlates with the rest of its host (&rho; 0.53). Ordering hosts by harmonic centrality gave 0.67&times; to 1.79&times; random at a 10% budget, against an oracle of 4&ndash;8&times;. Probing then deepening collected <strong>up to 7.8&times; more high-quality pages per fetch</strong> than equal depth, falling to 1.7&times; at large budgets.</div>
+  </div>
+</div>
+<div class="ib rv">
+IBM&rsquo;s Data Scout ran the idea as a real crawl: a 500-page probe on 10,000 subdomains admitted 1,146, and pages inside an admitted subdomain were 21&times; likelier to pass than pages elsewhere on the same registered domain. Centrality has not died, it has changed jobs. WebGraphMix uses host-graph centrality to <em>select</em> pretraining data already collected, lifting 23-task accuracy at 1B parameters from 39.8% to 43.8%. That is about which stored documents to keep, not which pages deserve a fetch.
+</div>
+<div class="ib tip rv" style="margin-top:14px">
+<strong>On Monday:</strong> make the host your unit of decision. Fetch about three pages from each new host, score them with whatever cheap check defines &ldquo;good&rdquo; for you (a fastText-class classifier, or whether your extractor returns a valid record), and give depth only to hosts that pass. Scrapy ships only depth-based ordering and a per-request priority, so compute the score outside it and pass it in.
+</div>
+<p class="ns-ev rv"><span class="bdg by">Simulation</span><span class="bdg by">Preprint</span>The honest line is &ldquo;simulated up to 7.8&times;, live validation pending&rdquo;: the headline results replay stored pages with no politeness or latency. Data Scout has no centrality baseline and covers two topics. &ldquo;Quality&rdquo; means a classifier score.</p>
+
+<h3 class="rh rv" style="margin-top:48px">3. Navigation for agents: memory beats a bigger model</h3>
+<div class="ib rv">
+Kleinberg&rsquo;s small-world result has a sting in it: short paths existing is not the same as being able to <em>find</em> them. A network is <strong>navigable</strong> only when something local tells you which link gets you closer. A well-built website supplies that: the URL path is a hidden geometry, breadcrumbs print your coordinates and menus are the hubs. Information foraging theory adds the human half. People choose links by <strong>information scent</strong>, their guess at what lies behind a link from its anchor text, and leave when the scent fades.
+</div>
+<div class="ib rv" style="margin-top:14px">
+The numbers say an agent&rsquo;s problem is memory, not intelligence. On LLM-WikiRace, over 549,232 Wikipedia pages, frontier models solved 91.5&ndash;95% of easy targets and only 15&ndash;23% of hard ones. Gemini 3 looped in 86% of hard games and Claude Opus 4.5 in 92%, and every loop-free hard game was solved. A small UCSD preprint shows the mechanism. A greedy navigator using only title-embedding similarity succeeded 30% of the time, averaging 3,502 hops. <strong>Adding a visited set took it to 100% and 155 hops.</strong> Steering purely towards hubs scored 0%.
+</div>
+<div class="ib rv" style="margin-top:14px">
+For finding every target on one site, the best measured crawler is not an LLM. SB-CLASSIFIER lets a bandit learn which link positions, described by their HTML tag paths, lead to targets. On 18 statistics and government sites it reached 90% of targets with 11.9&ndash;19.7% of the requests on five sites and 51.5&ndash;76.0% on the worst eight. And when a 2026 study gave a plain web agent the same token budget as three published memory modules, it matched or beat all three. Between 30.2% and 60.0% of one module&rsquo;s &ldquo;success&rdquo; lessons came from runs that had failed.
+</div>
+<div class="ib tip rv" style="margin-top:14px">
+<strong>On Monday:</strong>
+<ul class="ns-list">
+<li><strong>Keep the visited set in code, not in the prompt,</strong> and canonicalise URLs first, stripping sort and facet parameters.</li>
+<li><strong>Score links cheaply:</strong> URL-path tokens, breadcrumb position, anchor-text similarity. Call the model only when that score is ambiguous.</li>
+<li><strong>Generalise early.</strong> Turn one confirmed listing-to-detail path into a tag-path or URL template, so model calls grow with templates, not pages.</li>
+<li><strong>Know when the geometry is broken.</strong> On flat URLs such as <code>/p?id=123</code> or JavaScript-only menus, fall back to the sitemap.</li>
+<li><strong>Gate any memory layer.</strong> Admit a lesson only after the extracted data passes a deterministic check, and benchmark against a plain agent given the same tokens.</li>
+</ul>
+</div>
+<p class="ns-ev rv"><span class="bdg bg">Peer-reviewed</span><span class="bdg by">Preprint</span>One benchmark, one ten-game preprint, one crawler whose targets were data files. The graphs are Wikipedia and government sites, not shops, and the loop data is correlational.</p>
+
+<h3 class="rh rv" style="margin-top:48px">4. Revisit timing: some pages tick, others burst</h3>
+<div class="ib rv">
+The standard model of page change is a <strong>Poisson process</strong>: changes arrive at random around a steady rate. Cho and Garcia-Molina fetched about 720,000 pages from 270 sites daily for four months and found it fits well, though daily checks miss anything faster. Their counterintuitive result still catches people out: <strong>the best revisit rate is not proportional to the change rate.</strong> Uniform revisiting beats change-proportional revisiting on average freshness, and the optimal policy deliberately under-serves pages that change faster than you can track.
+</div>
+<div class="ib rv" style="margin-top:14px">
+Human activity is not Poisson. It is <strong>bursty</strong>: clusters of events separated by long silences. The Goh&ndash;Barab&aacute;si coefficient measures it, <code>B = (&sigma; &minus; m) / (&sigma; + m)</code>, where m and &sigma; are the mean and standard deviation of the gaps between changes. B is &minus;1 for a regular signal, 0 for Poisson and near 1 for strongly bursty activity. Forums show the break most clearly. Across about 1.4 billion Reddit comments, <strong>about 86% arrived within six hours of the post</strong> and 1.5% after a day. A self-exciting <strong>Hawkes</strong> model, where each event briefly raises the chance of the next, tied simpler models at four hours and pulled ahead from six to eight.
+</div>
+<div class="ib tip rv" style="margin-top:14px">
+<strong>On Monday:</strong> store a content hash with every visit and compute B per URL template. Use hashes, not <code>Last-Modified</code>, which an early large study warned understates real change. Where B sits near 0, keep a Poisson-style schedule. Where it is well above 0, revisit soon after a detected change, then back off geometrically. Treat sitemap and CDN hints as noisy: Google measured sitemap signals below 0.2 precision and 0.5 recall, yet still saved roughly 10&ndash;20% of refresh bandwidth on hosts that sent them. And diff the out-links of hub pages to spot new and removed items without fetching every leaf.
+</div>
+<p class="ns-ev rv"><span class="bdg bg">Classic</span><span class="bdg bg">Peer-reviewed</span><span class="bdg br">Inference</span>The measurements are solid. The B rule is a synthesis, and B is unreliable on short histories.</p>
+
+<h3 class="rh rv" style="margin-top:48px">5. Coverage: estimate what you missed, and know when to stop</h3>
+<div class="ib rv">
+Ecologists estimate how many species they have <em>not</em> seen from how many they saw exactly once. Your crawl log holds the same data. Count how many passes or discovery routes saw each item, and write f<sub>1</sub> for the number seen once, f<sub>2</sub> for the number seen twice, n for all sightings and S<sub>obs</sub> for the distinct items.
+</div>
+<div class="ct-wrap rv" style="overflow-x:auto;margin:24px 0">
+<table class="ct">
+<thead>
+<tr><th>Estimator</th><th>Formula</th><th>What it tells you</th><th>Where it breaks</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Good&ndash;Turing</strong></td><td><code>P(new) = f1 / n</code></td><td>The chance that the next fetch is something you have not seen. A live novelty rate.</td><td>Stops too early at small counts. Smooth it and require a minimum sample.</td></tr>
+<tr><td><strong>Chao1</strong></td><td><code>S = S_obs + f1&sup2; / (2 &middot; f2)</code><br><code>S = S_obs + ((n&minus;1)/n) &middot; f1(f1&minus;1) / (2(f2+1))</code></td><td>A <em>floor</em> on the total, so <code>S_obs / S</code> is an <em>upper</em> bound on your completeness. Use the second form when f2 is zero.</td><td>A page no route can reach is never seen once, so it is never counted.</td></tr>
+<tr><td><strong>Capture&ndash;recapture</strong></td><td><code>N = |A| &middot; |B| / |A&cap;B|</code><br><code>N = (|A|+1)(|B|+1) / (|A&cap;B|+1) &minus; 1</code></td><td>Total size from the overlap of two routes, for example sitemap against link crawl. The second (Chapman) form is less biased when the overlap is small.</td><td>The routes must be independent. Two link crawls from one home page overlap too much and bias the estimate low.</td></tr>
+<tr><td><strong>German tank</strong></td><td><code>N = m &middot; (1 + 1/k) &minus; 1</code></td><td>Catalogue size from k sampled sequential IDs whose largest is m. On wartime tank serials it gave 246 a month against an actual 245.</td><td>Only for one contiguous range. Gaps, deleted IDs and per-region ID spaces break it.</td></tr>
+</tbody>
+</table>
+</div>
+<div class="ib rv">
+This has been run on real crawls. An overlap model fitted to 15 half-yearly crawls of the German Academic Web put coverage at <strong>about 46% of the crawlable URL space</strong>, with about 27% of URLs replaced each year. A follow-up found that a persistent core plus a churning shell fits better than one rate. Looking ahead has a limit: the smoothed Good&ndash;Toulmin estimator predicts what a larger crawl would find only out to about log&nbsp;n times your current sample. When a site cannot be enumerated at all, collisions in a random walk can size it, though too few collisions can put the estimate out by about 100%.
+</div>
+<div class="ib tip rv" style="margin-top:14px">
+<strong>On Monday:</strong> log which routes and passes saw each item, and report coverage as &ldquo;at most S_obs / S&rdquo; with the routes named. For stopping, borrow the marginal value theorem from foraging ecology: track each site&rsquo;s novelty rate and leave when it falls below your fleet&rsquo;s average yield, switching costs included. One 2026 crawler steered by coverage signals of this kind used 144 pages where its baseline used 213. Under heavy churn these estimates overstate completeness, so report the stable core and the churning shell separately.
+</div>
+<p class="ns-ev rv"><span class="bdg bg">Classic</span><span class="bdg by">Preprint</span><span class="bdg br">Inference</span>The statistics are textbook. The web applications are preprints on one archive with no confidence intervals. No crawler paper implements the marginal-value stopping rule.</p>
+
+<h3 class="rh rv" style="margin-top:48px">6. Dedup and entity resolution are graph clustering</h3>
+<div class="cards c2 rv">
+  <div class="card rv rv-scale">
+    <div class="cbar" style="background:#a78bfa"></div>
+    <div class="ctag">Pages</div>
+    <div class="cname">Near-duplicates collapse the graph</div>
+    <div class="cbody">Two URLs that return nearly the same page are one node in your crawl graph, not two. Google&rsquo;s published approach reduced each page to a 64-bit SimHash and treated pages within a Hamming distance of 3 as near-duplicates, across 8 billion pages. MinHash with locality-sensitive hashing does the same for set overlap and is what <code>datasketch</code> implements. It also exposes traps: a calendar or facet explosion is a host whose novelty rate has collapsed while its URL count keeps climbing.</div>
+  </div>
+  <div class="card rv rv-scale">
+    <div class="cbar" style="background:#6ce796"></div>
+    <div class="ctag">Records</div>
+    <div class="cname">Connected components chain</div>
+    <div class="cbody">Entity resolution scores record pairs, draws an edge for each match and reads clusters off the graph. The simplest reading is connected components, and its failure is well known. Match probabilities are not transitive, so one bundle listing or one bad edge welds two products together and components grow into giant &ldquo;black hole&rdquo; clusters. That is why <code>dedupe</code> clusters hierarchically instead. Keep GTIN and MPN matches as hard edges and fuzzy titles as soft ones, then audit every oversized component and split it with hierarchical clustering, Leiden or a stricter threshold.</div>
+  </div>
+</div>
+<div class="ib rv">
+<strong>Where an LLM fits.</strong> On WDC Products, built from product offers in the Common Crawl, zero-shot GPT-4 matched pairs at 89.61 F1 against 84.90 for a fine-tuned Ditto model, and matchers fine-tuned elsewhere lost 22 to 61 F1 points on unseen products. At 2024 prices a pair cost about 0.474 cents with GPT-4 and 0.006 with GPT-4o-mini, so the model belongs on candidate pairs only.
+</div>
+<div class="ib tip rv" style="margin-top:14px">
+<strong>On Monday:</strong> plot the size distribution of your match clusters and open the largest. If it holds hundreds of unrelated records, you have a chaining problem, not a matching problem. Then order the pipeline: block cheaply on identifiers, brand and title; score candidate pairs with a cheap model; send only low-confidence pairs to a stronger one; cluster last.
+</div>
+<p class="ns-ev rv"><span class="bdg bg">Classic</span><span class="bdg bg">Peer-reviewed</span>SimHash and the WDC result are published and the tooling is mature. No head-to-head comparison of clustering methods on scraped catalogues exists, and the LLM figures use older models and prices.</p>
+
+<h3 class="rh rv" style="margin-top:48px">7. Fleet resilience: how a retry becomes an outage</h3>
+<div class="ib rv">
+A crawl fleet is a network too: workers share queues and exits, and many hit the same host. The systems literature has a name for how such networks fail. A <strong>metastable failure</strong> is overload that persists after its trigger has gone, with throughput high and useful work near zero, held in place by a sustaining effect. In the founding paper&rsquo;s model, an application retrying once at 280 requests a second survives until a ten-second outage, then sends 560 and stays down until load falls below 150. A study of 22 such failures at 11 organisations found <strong>retries sustained 11 of them</strong>. The usual fix was shedding load.
+</div>
+<div class="ib rv" style="margin-top:14px">
+Retries are also how a fleet falls into step with itself. Workers that fail together and wait the same interval return together, as a wave. Jitter exists to break that rhythm, and an August 2026 preprint found it in 1 of 113 retry configurations in open-source Python services. In its five-tier simulation under correlated failure, standard retries at every tier, backoff and jitter included, <em>cut</em> success from 55.4% with no retries to 41.5%. A circuit breaker held 55.3% and a retry budget 54.9%. Stacked retry layers were the problem, not missing ones.
+</div>
+<div class="ib tip rv" style="margin-top:14px">
+<strong>On Monday:</strong>
+<ul class="ns-list">
+<li><strong>One retry budget per target host,</strong> shared by every worker and exit, with capped backoff and jitter. Remove duplicate retry layers.</li>
+<li><strong>A circuit breaker per host</strong> that honours <code>Retry-After</code>. Pace each host separately: cut the rate sharply on a 429 or 503 and raise it again only gradually. That is ordinary congestion-control practice, not a finding of the papers above.</li>
+<li><strong>A concurrency limit per host,</strong> so one slow site cannot drain the shared worker pool.</li>
+<li><strong>Alert on goodput,</strong> meaning validated records per minute, not requests. A metastable fleet looks busy.</li>
+</ul>
+Each of these is a politeness fix as well, because a retry storm prolongs the target&rsquo;s overload along with your own.
+</div>
+<p class="ns-ev rv"><span class="bdg bg">Peer-reviewed</span><span class="bdg by">Simulation</span><span class="bdg br">Inference</span>The outage studies are peer-reviewed. The retry numbers are one preprint and one simulated topology. No one has studied a crawl fleet, so test it: slow one host you own and see whether goodput recovers when the fault is removed.</p>
+
+<h3 class="rh rv" style="margin-top:48px">8. Detection already runs on graphs, which is why identity outlasts disguise</h3>
+<div class="ib rv">
+This part explains how detection works structurally, so you can decide how to operate. It contains no evasion steps. The short version: modern bot defence scores your <em>position in a graph</em>, not your individual requests.
+</div>
+<div class="cards c2 rv">
+  <div class="card rv rv-scale">
+    <div class="cbar" style="background:#f5c518"></div>
+    <div class="ctag">Aggregation</div>
+    <div class="cname">A fingerprint is judged by its neighbours</div>
+    <div class="cbody">Cloudflare&rsquo;s JA4 Signals are computed over the last hour of all the traffic it sees globally. For each TLS fingerprint they record how many IP addresses, user agents and paths it touches and what share of its traffic looks like a browser. Cloudflare also says a new fingerprint appearing suddenly across many sites is treated as a botnet or a new tool &ldquo;regardless of how many IPs it uses&rdquo;.</div>
+  </div>
+  <div class="card rv rv-scale">
+    <div class="cbar" style="background:#22d3ee"></div>
+    <div class="ctag">Coordination</div>
+    <div class="cname">Acting alike is the signal</div>
+    <div class="cbody">Research on coordinated behaviour builds a two-sided graph of actors and the traces they share, projects it onto the actors, and isolates groups that behave &ldquo;unexpectedly similarly&rdquo;. Shared timing, paths and targets tie a fleet together however its traffic is spread.</div>
+  </div>
+  <div class="card rv rv-scale">
+    <div class="cbar" style="background:#e05555"></div>
+    <div class="ctag">Neighbourhood</div>
+    <div class="cname">Reputation spreads to the /24</div>
+    <div class="cbody">On 3.2 million spam messages at one university in 2011, a blocklist&rsquo;s listed addresses caught 54.3% of the spam. Extending each listing to its whole /24 caught <strong>92.7%</strong>, while adding as many random addresses caught 56.6%. Shared addresses carry other people&rsquo;s history too: about 60% of 151 blocklists listed an address shared through NAT.</div>
+  </div>
+  <div class="card rv rv-scale">
+    <div class="cbar" style="background:#6ce796"></div>
+    <div class="ctag">The durable answer</div>
+    <div class="cname">Be one stable, declared node</div>
+    <div class="cbody">Web Bot Auth signs each request with HTTP Message Signatures and publishes the keys in a well-known directory. The IETF working group adopted the draft on 1 September 2026. A valid signature proves <em>who</em> is asking, not that the request is welcome, so policy stays with the site. Add dedicated egress, reverse DNS, published ranges and a contact page.</div>
+  </div>
+</div>
+<div class="ib rv">
+Read the four together. Defenders see across all their customers at once, so a crawler met on one site has already been characterised everywhere else. In that graph, spreading and reshuffling a fleet does not hide it. It draws a larger, more distinctive shape, and shared exits add other tenants&rsquo; histories to yours. The graph argument and the compliance argument agree: an identified, polite crawler is the one position that gets <em>easier</em> to trust the longer it is observed.
+</div>
+<div class="ib tip rv" style="margin-top:14px">
+<strong>On Monday:</strong> draw your own fleet as a graph of jobs and target hosts, project it onto the addresses you send from, and alert on your combined load per host before its operator has to. Treat a listing of your address range as an incident to raise with the list operator, never as a cue to move addresses. Start signing requests, and measure how they are recognised on a zone you control.
+</div>
+<p class="ns-ev rv"><span class="bdg by">Vendor</span><span class="bdg bg">Peer-reviewed</span><span class="bdg br">Inference</span>Cloudflare&rsquo;s descriptions are its own. The /24 result is one mail server and 2011 spam, and how bot defences weigh address ranges today is not public. No public data compares outcomes for signed and unsigned crawlers, so this is a structural argument, not a measured one.</p>
+
+<h3 class="rh rv" style="margin-top:48px">9. Economics: the crawl-for-traffic bargain is being repriced</h3>
+<div class="ib rv">
+Search ran on a near-reciprocal exchange: let me crawl, and I will send you visitors. Answer engines consume pages without returning clicks, and theory predicts two responses to that kind of free-riding, exclusion and pricing. Both are now visible. The standard measure is the <strong>crawl-to-referral ratio</strong>, and it is useless without its time window. On Cloudflare&rsquo;s figures for January to July 2025, Google crawled roughly 3.8 to 22.5 pages for each visitor it sent back. Anthropic&rsquo;s ratio was about 286,930 to 1 in January 2025 and about 38,066 to 1 in July 2025, after it added cited web search. One company, one year, two numbers more than seven times apart. Later readings disagree again and at least one was revised, so quote the window every time.
+</div>
+<div class="ib rv" style="margin-top:14px">
+<strong>Pay-per-crawl</strong> turns a block into an offer. Cloudflare launched it in private beta on 1 July 2025: the site answers with HTTP 402 and a price where it used to send a 403. The most telling evidence so far is small. When Stack Overflow switched from 403 blocks to 402 offers, some bots that had been ignoring the blocks stopped requesting. A price sorted the bots willing to transact from those that only take. <strong>Signed identity</strong> works the same way. A persistent key is a signal that is costly to fake, and it turns one-off visits into a repeated game where bad behaviour is attributable. That is what lets a site offer a declared crawler better terms than anonymous traffic. One caution: a June 2026 model finds that simple per-crawl prices cannot both reward creators properly and leave the buyer any surplus, which fits a market still dominated by lump-sum licences.
+</div>
+<div class="ib tip rv" style="margin-top:14px">
+<strong>On Monday:</strong> teach your crawler that a 402 is a price to pass to a person with a budget, not an error to retry. Honour the preference and licence layers as they settle (the IETF&rsquo;s aipref vocabulary, RSL terms, Web Bot Auth), and return value through attribution and links where your product allows. Then crawl fewer pages: the rest of this section is how to do that and still know how complete your data is.
+</div>
+<p class="ns-ev rv"><span class="bdg by">Vendor</span><span class="bdg by">Preprint</span><span class="bdg br">Inference</span>The ratios are one vendor&rsquo;s measurements, the pricing model is a preprint, and the Stack Overflow account is one self-reported case. No study measures how signing or paying changes the access a crawler gets.</p>
+
+<h3 class="rh rv" style="margin-top:48px">Where to start</h3>
+<div class="ct-wrap rv" style="overflow-x:auto;margin:24px 0">
+<table class="ct">
+<thead>
+<tr><th>Pipeline stage</th><th>Method</th><th>Tool or library</th><th>Evidence</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Seeds and discovery</strong></td><td>Diverse seeds, redundant discovery routes, host-graph ranks for seed priority</td><td>Common Crawl&rsquo;s host and domain graphs, which ship harmonic-centrality and PageRank ranks; sitemaps and feeds</td><td><span class="bdg bg">Classic</span></td></tr>
+<tr><td><strong>Frontier, many hosts</strong></td><td>Probe about three pages per host, score, deepen only on good hosts</td><td>A fastText-class quality classifier, or your own extractor&rsquo;s pass rate</td><td><span class="bdg by">Simulation</span> <span class="bdg by">Preprint</span></td></tr>
+<tr><td><strong>Frontier, one site</strong></td><td>Site link graph to in-degree or PageRank to request priority; hub pages as seeds</td><td>NetworkX or igraph, fed into Scrapy&rsquo;s <code>Request(priority=...)</code>; Apache Nutch ships OPIC</td><td><span class="bdg br">Inference</span></td></tr>
+<tr><td><strong>Agent navigation</strong></td><td>Visited set with canonical URLs, cheap link scoring, tag-path templates</td><td>Your own code plus a small embedding model for anchor text</td><td><span class="bdg bg">Peer-reviewed</span> <span class="bdg by">Preprint</span></td></tr>
+<tr><td><strong>Refresh</strong></td><td>Burstiness per URL template; Poisson schedule or change-triggered backoff; hub diffing</td><td>Content hashes in your crawl log</td><td><span class="bdg bg">Classic</span> <span class="bdg br">Inference</span></td></tr>
+<tr><td><strong>Coverage</strong></td><td>Good&ndash;Turing novelty rate, Chao1 floor, capture&ndash;recapture, German tank</td><td>A few lines over per-item sighting counts</td><td><span class="bdg bg">Classic</span></td></tr>
+<tr><td><strong>Near-duplicates and traps</strong></td><td>SimHash or MinHash candidates; novelty rate per host</td><td><code>datasketch</code> <code>MinHashLSH</code></td><td><span class="bdg bg">Classic</span></td></tr>
+<tr><td><strong>Entity resolution</strong></td><td>Block, score pairs, build the match graph, audit large clusters</td><td>Splink, <code>dedupe</code>; hierarchical clustering or Leiden to split</td><td><span class="bdg bg">Peer-reviewed</span> for matching; clustering choice untested</td></tr>
+<tr><td><strong>Fleet resilience</strong></td><td>Per-host retry budgets, circuit breakers, bulkheads, goodput alerts</td><td>The patterns in Google&rsquo;s SRE book and the AWS Builders&rsquo; Library</td><td><span class="bdg bg">Peer-reviewed</span> <span class="bdg br">Inference</span></td></tr>
+<tr><td><strong>Identity and access</strong></td><td>Signed requests, 402 handling, dedicated egress, published ranges</td><td>Web Bot Auth (IETF draft)</td><td><span class="bdg br">Inference</span> standards draft, no outcome data</td></tr>
+</tbody>
+</table>
+</div>
+<div class="ib rv">
+If you only do three things, do the ones that need nothing but your own counters: a visited set with canonical URLs, a per-site novelty rate and a per-host retry budget. Several of these ideas have field notes elsewhere in this guide with fuller numbers: ordering, revisits and retries under <a href="#arch">Architecture</a>, coverage and product matching under <a href="#post-extract">Post-extraction</a>, navigation and memory under <a href="#agentic">Agentic browsers</a>, and neighbourhood reputation under <a href="#proxies">Proxies</a>.
+</div>
+
+<h3 class="rh rv" style="margin-top:48px">Open problems nobody has solved yet</h3>
+<div class="ib warn rv">
+Each of these was searched for and not found. All can be run on public data or on infrastructure you own.
+<ul class="ns-list">
+<li><strong>A live, polite replication of probe-then-deepen.</strong> The headline gains are replays over stored pages.</li>
+<li><strong>Cost per verified record for agents.</strong> No benchmark measures &ldquo;enumerate every product on this site&rdquo; in pages and tokens per item.</li>
+<li><strong>Coverage estimators against known truth.</strong> Chao, ACE and Good&ndash;Toulmin have never been benchmarked on web URL populations of known size.</li>
+<li><strong>A formal stopping rule.</strong> No crawler paper implements the marginal value theorem.</li>
+<li><strong>Poisson against bursty change, by page type.</strong> No modern corpus has run the test, and no Hawkes scheduler has been evaluated end to end.</li>
+<li><strong>Metastable failure in crawl fleets.</strong> Studied in cloud services, never in scrapers.</li>
+<li><strong>Whether identity pays.</strong> No outcome data on Web Bot Auth, and no peer-reviewed study of pay-per-crawl uptake.</li>
+<li><strong>Graph neural networks as schedulers.</strong> A targeted search found no 2024&ndash;2026 paper using one to order a crawl frontier. For now &ldquo;GNN crawler&rdquo; is a phrase, not a result.</li>
+</ul>
+</div>
+
+<h3 class="rh rv" style="margin-top:48px">Books and papers</h3>
+<div class="ib rv">
+<strong>Books.</strong>
+<ul class="ns-list">
+<li>Barab&aacute;si, <em>Network Science</em>. Free online at <a href="http://networksciencebook.com/" target="_blank" rel="noopener">networksciencebook.com</a>. Read the chapters on the scale-free property and robustness.</li>
+<li>Newman, <em>Networks</em>, 2nd edition (<a href="https://global.oup.com/academic/product/networks-9780198805090" target="_blank" rel="noopener">Oxford University Press</a>, 2018). The reference text for centrality measures and measurement error.</li>
+<li>Easley and Kleinberg, <em>Networks, Crowds, and Markets</em>. <a href="https://www.cs.cornell.edu/home/kleinber/networks-book/" target="_blank" rel="noopener">Free online</a>. The chapters on web structure and link analysis, and the game theory behind part 9.</li>
+<li>Menczer, Fortunato and Davis, <em>A First Course in Network Science</em> (<a href="https://cambridgeuniversitypress.github.io/FirstCourseNetworkScience/" target="_blank" rel="noopener">Cambridge University Press</a>, 2020). Python and NetworkX throughout, and the gentlest way in.</li>
+</ul>
+</div>
+<div class="ib rv" style="margin-top:14px">
+<strong>The shape of the web, ordering and sampling.</strong>
+<ul class="ns-list">
+<li>Broder et al., <a href="https://www.khoury.northeastern.edu/home/vip/teach/IRcourse/4_webgraph/notes/www9%20paper.html" target="_blank" rel="noopener">Graph structure in the Web</a> (2000). The bow-tie.</li>
+<li>Meusel, Vigna, Lehmberg and Bizer, <a href="https://archives.iw3c2.org/www2014/proceedings/companion/p427.pdf" target="_blank" rel="noopener">Graph structure in the web, revisited</a> (WWW 2014 companion).</li>
+<li>Najork and Wiener (2001), the 328-million-page breadth-first crawl, as summarised in <a href="https://archives.iw3c2.org/www2005/proceedings/docs/p864.pdf" target="_blank" rel="noopener">Baeza-Yates et al.</a> (WWW 2005), the national-crawl ordering study.</li>
+<li>Gjoka et al., <a href="https://arxiv.org/abs/0906.0060v3" target="_blank" rel="noopener">unbiased sampling of graphs by random walk</a> (2010). Why breadth-first and plain random walks over-sample hubs.</li>
+<li><a href="https://arxiv.org/html/2502.13347v3" target="_blank" rel="noopener">Craw4LLM</a> (Findings of ACL 2025). Simulation.</li>
+<li>Ostendorff, <a href="https://arxiv.org/pdf/2610.13321" target="_blank" rel="noopener">arXiv 2610.13321</a> (Common Crawl, October 2026). Preprint, simulation.</li>
+<li>IBM Data Scout, <a href="https://arxiv.org/html/2609.05766v1" target="_blank" rel="noopener">arXiv 2609.05766</a>. Preprint.</li>
+<li>WebGraphMix, <a href="https://arxiv.org/pdf/2606.11499" target="_blank" rel="noopener">arXiv 2606.11499</a>. Preprint.</li>
+</ul>
+</div>
+<div class="ib rv" style="margin-top:14px">
+<strong>Navigation and agents.</strong>
+<ul class="ns-list">
+<li>Kleinberg, <a href="https://www.nature.com/articles/35022643" target="_blank" rel="noopener">on navigation in small-world networks</a> (Nature, 2000).</li>
+<li>Pirolli and Card&rsquo;s information foraging theory, and its web model, Fu and Pirolli&rsquo;s <a href="https://apps.dtic.mil/sti/tr/pdf/ADA462156.pdf" target="_blank" rel="noopener">SNIF-ACT</a> (2007).</li>
+<li>LLM-WikiRace, <a href="https://arxiv.org/html/2602.16902v2" target="_blank" rel="noopener">arXiv 2602.16902</a>.</li>
+<li>Ebrahimi et al., <a href="https://arxiv.org/html/2511.10585v1" target="_blank" rel="noopener">arXiv 2511.10585</a>. Preprint, ten games.</li>
+<li>Gauquier, Manolescu and Senellart, SB-CLASSIFIER, <a href="https://arxiv.org/html/2602.11874v1" target="_blank" rel="noopener">arXiv 2602.11874</a>.</li>
+<li>Hajimiri et al., <em>Are Online Skill and Memory Modules Always Worth Their Tokens?</em>, <a href="https://arxiv.org/abs/2606.15017" target="_blank" rel="noopener">arXiv 2606.15017</a> (accepted to EMNLP 2026).</li>
+</ul>
+</div>
+<div class="ib rv" style="margin-top:14px">
+<strong>Time, coverage and deduplication.</strong>
+<ul class="ns-list">
+<li>Cho and Garcia-Molina, <a href="https://www.vldb.org/conf/2000/P200.pdf" target="_blank" rel="noopener">the page-change study</a> (VLDB 2000) and <a href="https://www.kth.se/social/files/554f1d5bf27654514fd00393/synchronizing-a-database-to-improve-freshness.pdf" target="_blank" rel="noopener">Synchronizing a database to improve freshness</a> (SIGMOD 2000).</li>
+<li>Goh and Barab&aacute;si, <a href="https://arxiv.org/abs/physics/0610233" target="_blank" rel="noopener">Burstiness and memory in complex systems</a> (2008).</li>
+<li>Medvedev, Delvenne and Lambiotte, <a href="https://pure.unamur.be/ws/files/37702892/1801.10082v1.pdf" target="_blank" rel="noopener">the Reddit discussion-thread study</a> (2018).</li>
+<li>Busa-Fekete et al., <a href="https://arxiv.org/abs/2502.02430" target="_blank" rel="noopener">arXiv 2502.02430</a> (WWW 2025). Recrawl scheduling with noisy change signals.</li>
+<li>Chao&rsquo;s estimators, in <a href="https://www.uvm.edu/%7Engotelli/manuscriptpdfs/Chapter%204.pdf" target="_blank" rel="noopener">Gotelli and Chao&rsquo;s chapter</a> on estimating species richness.</li>
+<li>Orlitsky, Suresh and Wu, <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5127330" target="_blank" rel="noopener">the smoothed Good&ndash;Toulmin estimator</a> (PNAS, 2016).</li>
+<li>Katzir, Liberty, Somekh and Cosma, <a href="https://www.internetmathematicsjournal.com/article/1562.pdf" target="_blank" rel="noopener">Estimating sizes of social networks via biased sampling</a> (WWW 2011; Internet Mathematics, 2014).</li>
+<li>Lawrence and Giles, <a href="https://clgiles.ist.psu.edu:443/pubs/Science-98.pdf" target="_blank" rel="noopener">Searching the World Wide Web</a> (Science, 1998).</li>
+<li>Paris, Paris and Baumann, <a href="https://arxiv.org/html/2603.15416v1" target="_blank" rel="noopener">arXiv 2603.15416</a>, and the follow-up <a href="https://arxiv.org/pdf/2607.13636" target="_blank" rel="noopener">arXiv 2607.13636</a>. Preprints.</li>
+<li>Manku, Jain and Das Sarma, <a href="https://www.www2007.cpsc.ucalgary.ca/papers/paper215.pdf" target="_blank" rel="noopener">Detecting near-duplicates for web crawling</a> (WWW 2007).</li>
+<li>Peeters, Steiner and Bizer, <a href="https://arxiv.org/html/2310.11244v3" target="_blank" rel="noopener">Entity Matching using Large Language Models</a> (EDBT 2025).</li>
+<li>Clustering notes worth reading before you ship: <a href="https://dedupe.readthedocs.io/en/latest/how-it-works/Grouping-duplicates.html" target="_blank" rel="noopener">dedupe</a>, <a href="https://moj-analytical-services.github.io/splink/api_docs/clustering.html" target="_blank" rel="noopener">Splink</a> and <a href="https://hrdag.org/tech-notes/clustering-and-solving-the-right-problem.html" target="_blank" rel="noopener">HRDAG</a>.</li>
+</ul>
+</div>
+<div class="ib rv" style="margin-top:14px">
+<strong>Fleets, detection and economics.</strong>
+<ul class="ns-list">
+<li>Bronson et al., <a href="https://pure.psu.edu/en/publications/metastable-failures-in-distributed-systems/" target="_blank" rel="noopener">Metastable Failures in Distributed Systems</a> (HotOS 2021).</li>
+<li>Huang et al., <a href="https://www.usenix.org/conference/osdi22/presentation/huang-lexiang" target="_blank" rel="noopener">Metastable Failures in the Wild</a> (OSDI 2022).</li>
+<li>Mehan and Saluja, <a href="https://arxiv.org/abs/2608.25403" target="_blank" rel="noopener">arXiv 2608.25403</a>. Preprint, simulation.</li>
+<li>Moura, Sadre and Pras, <a href="https://research.utwente.nl/en/publications/internet-bad-neighborhoods/" target="_blank" rel="noopener">Internet Bad Neighborhoods</a> (University of Twente).</li>
+<li>Ramanathan et al., <a href="https://steel.isi.edu/members/sivaram/papers/blocklisting_impact.pdf" target="_blank" rel="noopener">Quantifying the Impact of Blocklisting in the Age of Address Reuse</a> (IMC 2020).</li>
+<li>Pacheco et al., <a href="https://arxiv.org/abs/2001.05658v2" target="_blank" rel="noopener">Uncovering Coordinated Networks on Social Media</a> (ICWSM 2021).</li>
+<li>Cloudflare, <a href="https://blog.cloudflare.com/ja4-signals/" target="_blank" rel="noopener">JA4 Signals</a> and <a href="https://blog.cloudflare.com/crawlers-click-ai-bots-training/" target="_blank" rel="noopener">the crawl-to-click gap</a>. Vendor.</li>
+<li>IETF, <a href="https://www.ietf.org/archive/id/draft-ietf-webbotauth-httpsig-protocol-01.html" target="_blank" rel="noopener">Web Bot Auth protocol draft -01</a>.</li>
+<li>Stack Overflow, <a href="https://stackoverflow.blog/2026/02/19/stack-overflow-cloudflare-pay-per-crawl/" target="_blank" rel="noopener">on switching to pay-per-crawl</a> (February 2026).</li>
+<li>Dai et al., <a href="https://arxiv.org/html/2606.12260v1" target="_blank" rel="noopener">arXiv 2606.12260</a>. Preprint on pricing content for AI buyers.</li>
+</ul>
+</div>
+
+</section>
+
 <!-- ═══ COST & ECONOMICS ═══ -->
 <section class="sec" id="cost">
 <div class="sk rv rv-l"><span class="sn">13</span> Cost &amp; economics</div>
@@ -17517,6 +17848,8 @@ PROPERTY-BASED TESTING VS THE GREEN SUITE (sharpens the model-authored-oracle pr
  CLOUDFLARE DEFAULT-ON PAGE INSIGHTS FOR AI SEARCH SERVICES FROM 15 JAN 2027; VERIFIER IGNORES WILDCARD DISALLOWS (#ai): Cloudflare blog 8 Dec 2026 (Jack Galilee, Lara Cohen) and developer docs updated 10 Dec. Setting Share site and page insights (site_insights_sharing) is on by default: new zones from 8 Dec, existing zones from 15 Jan 2027; per zone, dashboard Agent Readiness, API, CLI, Terraform. Off stops new batches, recalls nothing, blocks no crawler. Pilot from Oct on about 1% of the network: OpenAI indexed hundreds of millions of unseen pages (no exact count). Daily batches: domain requests, HTML views, countries, content types, share with bot score 1-29, categories, registration date; per sampled page canonical host and path without query string, estimated requests, likely-automated share, status counts incl 404/410/5xx, country and device splits (dropped under 50 client IPs), labels (login, checkout, RSS), phishing flags, an opaque same-origin grouping ID for shared rate limits, shortened content hash, word and number counts, change flags 1 hour to 30 days. No content, IPs, cookies; one-time links filtered best effort. Cloudflare-Verifier is said not to be a crawler, may render JavaScript, and with sharing on ignores User-agent * disallows; only a group naming it or a WAF rule excludes it. Over 30% of named-crawler requests in November were redundant (no method). CAVEATS: vendor docs, recipients unnamed beyond OpenAI pilot, sampled coverage, plans unstated in docs, defaults may change.
 
  THIRD-PARTY SCRIPTS REWRITING FIRST-PARTY PAGE STATE MISLED BROWSER AGENTS 73-96%; PROVENANCE ENFORCED IN THE HARNESS CUT IT TO 10.5% OR LESS (#agentic): arXiv 2612.15715 (Jeong, Snyder, Zhu, Haddadi, Shahin Shamsabadi; Brave, UMass Amherst; 9 Dec 2026). ProvDOM extends PageGraph so each DOM node records created_by and edited_by script origins; trusted only if the top-level origin created and edited it. In-Page State Forgery: an already-loaded script edits first-party content in place, no injected instruction: link href rewritten under the same label, price $239 shown as $59, button relabelled or disabled; can target only visitors that look automated (navigator.webdriver). 12 WebArena-Verified shopping tasks: undefended attack success 93.4, 72.7, 96.4, 93.4%; structural defence UCM 69.2-100% with benign success 51.4%; provenance shown to the model 70.0-98.2%; dropping third-party edits failed on disabling (98.2%); guarded quarantine 0, 0, 3.4, 10.5% with benign 79.2% vs 84.7%. Cost 8.7 s per step, 147 MB per page. RULE: for extraction compare rendered values with server HTML; for agents enforce origin rules in the harness, not the prompt. CAVEATS: one test store, synthetic data, one model, authors wrote the attacks; direct edits only, a third-party value written by first-party code passes; removals not covered; legitimate third parties withheld; Brave authors; preprint.
+
+ NETWORK SCIENCE FOR SCRAPERS: NINE GRAPH IDEAS, EACH WITH AN EVIDENCE LABEL (#netsci): A crawl is a graph problem; the ideas are useful but only partly new, and most scraping uses are inferences from other fields or unreplicated preprints. 1 SEEDS: Broder 1999 bow-tie, core 27.7% of about 203M pages, only 24% of page pairs joined by a directed path; Meusel 2014 showed the proportions depend on seeds and policy. Keep redundant discovery routes (sitemap, feeds, category tree, site search); greedy seed choice guarantees about 63% of the optimum. 2 ORDERING: link centrality is a weak guide to what to fetch; probe about 3 pages per host, score them, deepen on good hosts: simulated up to 7.8x more high-quality pages per fetch (Common Crawl preprint, arXiv 2610.13321), live validation pending. 3 AGENT NAVIGATION: loops are the failure; a visited set took a greedy navigator from 30% to 100% success (10-game preprint, arXiv 2511.10585); frontier LLMs looped in 86-92% of hard LLM-WikiRace games. Keep the visited set in code, canonicalise URLs, generalise by tag path. 4 REVISITS: Poisson fits daily page change (Cho and Garcia-Molina) but forums are bursty, about 86% of Reddit comments within 6 hours; burstiness B = (sigma - m)/(sigma + m). 5 COVERAGE: Good-Turing f1/n; Chao1 S_obs + f1^2/(2*f2), a floor; capture-recapture |A|*|B|/|A and B|; German tank m*(1 + 1/k) - 1; leave a site when its novelty rate falls below the fleet average. 6 DEDUP: SimHash 64-bit within Hamming distance 3; connected components chain into giant clusters, so audit and split them; zero-shot GPT-4 89.61 F1 on WDC Products. 7 FLEETS: metastable failure, retries sustained 11 of 22 public outages; one retry budget and one circuit breaker per host, alert on goodput. 8 DETECTION: defenders score position in a graph (Cloudflare JA4 signals over all traffic, coordinated-behaviour clustering, /24 reputation: 92.7% vs 54.3% of spam caught). No evasion advice; the durable answer is an identified, polite crawler with Web Bot Auth and dedicated egress. 9 ECONOMICS: always quote crawl-to-referral ratios with their window (Anthropic about 286,930:1 in Jan 2025, 38,066:1 in Jul 2025); pay-per-crawl answers 402 with a price; signed identity is a costly signal. OPEN PROBLEMS: no live probe-then-deepen replication, no estimator benchmark on web populations of known size, no crawl-fleet metastability study, no outcome data for signed crawlers.
 `;
 
 
@@ -17713,6 +18046,11 @@ const SECTION_MAP = [
     id: 'ai-workflow',
     label: 'AI Workflow',
     keywords: ['ai workflow','ai agent','knowledge graph','graph memory','adversarial verification','verifier agent','scraper agent','two agents','confidence routing','vendor-level learning','vendor learning','propagation','prove this is wrong','neo4j','graph db','adversarial scraper','graph theory','pagerank','louvain','community detection','shortest path','bfs','networkx','centrality','graph algorithm','graph intelligence','bayesian','beta distribution','thompson sampling','multi-armed bandit','bandit','kl divergence','information theory','entropy drift','pid controller','control theory','reservoir sampling','vitters algorithm','production scale','what does it look like in production','production architecture','full stack ai scraper','eks scraping','spark drift','model agnostic','model-agnostic','any frontier llm','any llm','openai','gemini','open-weights','vllm','no langchain','no framework','framework free','direct api','pydantic','rung 0','api hunt','httptoolkit','rooted emulator','live metrics','ban rate target','fill rate','verifier disagree','medallion architecture','bronze silver gold','iceberg','dbt','content hash dedup','human gates','schema changes','five vector coherence','5-vector coherence'],
+  },
+  {
+    id: 'netsci',
+    label: 'Network Science',
+    keywords: ['network science','graph theory for crawling','web graph','bow-tie','bow tie','percolation','seed selection','seeds','crawl ordering','frontier ordering','probe then deepen','probe-then-deepen','host quality','link centrality','harmonic centrality','opic','navigability','information scent','information foraging','visited set','loop avoidance','revisit','recrawl','refresh schedule','poisson','bursty','burstiness','hawkes','coverage estimation','good-turing','good turing','chao1','chao','capture-recapture','capture recapture','lincoln-petersen','german tank','unseen species','when to stop crawling','stopping rule','marginal value theorem','novelty rate','simhash','minhash','connected components','entity resolution clustering','metastable','metastable failure','retry storm','retry budget','circuit breaker','goodput','ja4 signals','coordinated behaviour','bad neighbourhood','/24','web bot auth','signed crawler','crawl-to-referral','crawl to refer','pay per crawl','pay-per-crawl','costly signal','barabasi','newman networks','kleinberg','open problems'],
   },
   {
     id: 'cost',
@@ -18537,6 +18875,7 @@ function downloadLLMContext() {
         { id: 'innovation', title: 'INNOVATION AND EMERGING TECHNIQUES' },
         { id: 'tools',      title: 'TESTING AND DETECTION TOOLS' },
         { id: 'arch',       title: 'PRODUCTION ARCHITECTURES' },
+        { id: 'netsci',     title: 'NETWORK SCIENCE FOR SCRAPERS — Seeds, Ordering, Revisits, Coverage, Fleets, Identity' },
         { id: 'cost',       title: 'COST, BUILD-VS-BUY AND BENCHMARK SKEPTICISM' },
         { id: 'post-extract', title: 'POST-EXTRACTION — Storage, Dedup, Validation, Document Parsing' },
         { id: 'mobile',     title: 'MOBILE API INTERCEPTION' },
@@ -19561,7 +19900,7 @@ var VERB = {at:'operates at', beats:'defeats', catch:'catches', then:'judged bef
 var SECLABEL = {detect:'Detection Layers', flow:'Decision Flow', proxies:'Proxies', antibots:'Anti-Bot Vendors',
   libs:'Libraries', cases:'Case Studies', innovation:'Innovation Feed', agentic:'Agentic Browsers',
   ai:'AI Scraping', arch:'Architecture', tools:'Testing Tools', 'post-extract':'Post-Extraction',
-  'legal-ethics':'Legal & Ethics', mobile:'Mobile API Scraping', cost:'Cost & Economics',
+  'legal-ethics':'Legal & Ethics', mobile:'Mobile API Scraping', cost:'Cost & Economics', netsci:'Network Science',
   platforms:'Managed Platforms', play:'Decision Playbook', jargon:'Glossary', community:'Community', tl:'Timeline'};
 
 var byId={}, adj={};
